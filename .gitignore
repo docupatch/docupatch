@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# .NET build outputs
+bin/
+obj/
+
+# Publish/package outputs
+dist/
+*.nupkg
+*.snupkg
+
+# Local/generated test artifacts
+test_output/
+tmp_import/
+
+# IDE/user-local files
+.vs/
+.vscode/
+*.user
+*.suo
+*.rsuser
+
+# Logs
+*.log
+
+# Python maintenance-script caches
+__pycache__/
+*.py[cod]

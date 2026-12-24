@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "replace_target": "bookmark:ReportBody",
+  "styles": {
+    "heading.1": "ReportTitle",
+    "heading.2": "ReportHeading",
+    "paragraph": "BodyText",
+    "blockquote": "Quote",
+    "code_block": "CodeBlock",
+    "list.bullet": "ListParagraph",
+    "list.numbered": "ListParagraph",
+    "table": "ReportTable"
+  }
+}

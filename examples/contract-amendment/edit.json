@@ -1,0 +1,28 @@
+{
+  "tool": "edit",
+  "params": {
+    "source": "examples/contract-amendment/before.docx",
+    "output": "test_output/contract-amendment/after.docx",
+    "commands": [
+      {
+        "edit": "1AF3B1DE",
+        "find": "30 calendar days",
+        "replace_with": "45 calendar days"
+      },
+      {
+        "edit": "3FB21B97",
+        "find": "10 business days",
+        "replace_with": "7 business days"
+      },
+      {
+        "edit": "4D8DBB61",
+        "text": "$2,800"
+      },
+      {
+        "edit": "72E2FA9C",
+        "text": "$3,400"
+      }
+    ],
+    "preserveLayout": true
+  }
+}

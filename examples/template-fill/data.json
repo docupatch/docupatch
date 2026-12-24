@@ -1,0 +1,17 @@
+{
+  "company": { "name": "Example Co." },
+  "client": {
+    "name": "Northwind Traders",
+    "contact": "Ms. Rivera",
+    "address": "12 Harbor Way\nSuite 400\nPortland, OR 97201"
+  },
+  "date": "15 December 2026",
+  "reference": "ST-2026-0142",
+  "items": [
+    { "description": "Discovery workshop", "qty": 2, "amount": "$1,800.00" },
+    { "description": "Implementation & testing <phase 1>", "qty": 1, "amount": "$2,400.00" },
+    { "description": "Support (hours)", "qty": 5, "amount": "$750.00" }
+  ],
+  "total": "$4,950.00",
+  "notes": "Literal braces stay literal: {{not_a_field}}"
+}

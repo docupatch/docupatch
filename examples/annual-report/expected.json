@@ -1,0 +1,37 @@
+{
+  "changedParagraphs": [
+    "5884AACB",
+    "52A55783",
+    "7521B6D0",
+    "11923C6E"
+  ],
+  "changedCells": [
+    {
+      "target": "07878F7B[5]",
+      "shading": "DDEEDC"
+    }
+  ],
+  "replacements": [
+    {
+      "id": "5884AACB",
+      "contains": "96.1%",
+      "bold": "96.1%"
+    },
+    {
+      "id": "52A55783",
+      "contains": "96.1%",
+      "bold": "96.1%"
+    },
+    {
+      "id": "7521B6D0",
+      "contains": "100.0%"
+    },
+    {
+      "id": "11923C6E",
+      "contains": "96.1%"
+    }
+  ],
+  "bookmark": "ReportingBasis",
+  "sections": 3,
+  "tables": 3
+}

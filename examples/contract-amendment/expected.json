@@ -1,0 +1,32 @@
+{
+  "changedParagraphs": [
+    "1AF3B1DE",
+    "3FB21B97",
+    "4D8DBB61",
+    "72E2FA9C"
+  ],
+  "changedCells": [],
+  "replacements": [
+    {
+      "id": "1AF3B1DE",
+      "contains": "45 calendar days",
+      "bold": "45 calendar days"
+    },
+    {
+      "id": "3FB21B97",
+      "contains": "7 business days",
+      "bold": "7 business days"
+    },
+    {
+      "id": "4D8DBB61",
+      "contains": "$2,800"
+    },
+    {
+      "id": "72E2FA9C",
+      "contains": "$3,400"
+    }
+  ],
+  "bookmark": "AcceptanceClause",
+  "sections": 1,
+  "tables": 1
+}

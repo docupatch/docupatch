@@ -1,0 +1,94 @@
+name: Self-contained release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+          - os: windows-11-arm
+            rid: win-arm64
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+          - os: macos-15-intel
+            rid: osx-x64
+          - os: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Validate version
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$') {
+            throw 'Expected a version tag such as v0.1.0 or v0.1.0-rc.1.'
+          }
+      - name: Restore locked dependencies and audit
+        run: dotnet restore DocuPatch.sln --locked-mode -warnaserror:NU1901,NU1902,NU1903,NU1904
+      - name: Test on the target architecture
+        run: dotnet test DocuPatch.sln -c Release --no-restore --verbosity minimal
+      - name: Build archive
+        run: ./scripts/publish-release.ps1 -RuntimeIdentifier '${{ matrix.rid }}' -Version $env:RELEASE_TAG.Substring(1)
+      - name: Verify the extracted archive
+        run: |
+          $archive = Get-ChildItem dist/releases -File | Where-Object { $_.Name -match '\.(zip|tar\.gz)$' }
+          ./scripts/check-release.ps1 -Archive $archive.FullName
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/releases/*
+          if-no-files-found: error
+  draft:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+      - name: Create or refresh a draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          cat *.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true || {
+              echo "Refusing to overwrite an already-published release."
+              exit 1
+            }
+            gh release upload "$RELEASE_TAG" ./* --clobber
+          else
+            gh release create "$RELEASE_TAG" ./* --draft --verify-tag --title "DocuPatch $RELEASE_TAG" --generate-notes
+          fi

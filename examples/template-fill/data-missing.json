@@ -1,0 +1,10 @@
+{
+  "client": { "name": "Northwind Traders", "address": "12 Harbor Way" },
+  "date": null,
+  "items": [
+    { "description": "Discovery workshop", "qty": 2, "amount": "$1,800.00" },
+    { "description": "Implementation", "qty": 1 }
+  ],
+  "total": "$1,800.00",
+  "notes": "n/a"
+}

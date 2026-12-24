@@ -1,0 +1,30 @@
+{
+  "tool": "edit",
+  "params": {
+    "source": "examples/annual-report/before.docx",
+    "output": "test_output/annual-report/after.docx",
+    "commands": [
+      {
+        "edit": "5884AACB",
+        "find": "94.6%",
+        "replace_with": "96.1%"
+      },
+      {
+        "edit": "52A55783",
+        "text": "96.1%"
+      },
+      {
+        "edit": "7521B6D0",
+        "text": "100.0%"
+      },
+      {
+        "edit": "11923C6E",
+        "text": "96.1%"
+      },
+      {
+        "edit_cell": "07878F7B[5]",
+        "shading": "#DDEEDC"
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DocuPatch</RootNamespace>
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">locks/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
+    
+    <!-- NuGet Tool Packaging -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>docupatch</ToolCommandName>
+    
+    <!-- Package Metadata -->
+    <PackageId>DocuPatch</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>svincent240</Authors>
+    <Description>MCP server for surgical editing of Word documents (.docx) via JSON commands</Description>
+    <PackageProjectUrl>https://github.com/docupatch/docupatch</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/docupatch/docupatch</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>mcp;word;docx;document;editing</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="2.3.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <!-- Keep the MCP SDK's caching dependency on the same servicing patch as Hosting. -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <!-- The tool package bundles the MCP SDK and Microsoft.Extensions DLLs, so it must carry their notices. -->
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" Link="LICENSE" />
+    <None Include="..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" Link="THIRD-PARTY-NOTICES.md" />
+    <None Include="..\licenses\*.txt" Pack="true" PackagePath="licenses\" Link="licenses\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Templates\blank.docx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

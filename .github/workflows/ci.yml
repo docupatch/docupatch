@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: macos-15
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore locked dependencies and audit
+        run: dotnet restore DocuPatch.sln --locked-mode -warnaserror:NU1901,NU1902,NU1903,NU1904
+      - name: Test
+        run: dotnet test DocuPatch.sln -c Release --no-restore --verbosity minimal
+      - name: Verify NuGet tool packaging
+        run: dotnet pack DocuPatch/DocuPatch.csproj -c Release --no-build --no-restore -o dist/nuget
+      - name: Build self-contained archive
+        run: ./scripts/publish-release.ps1 -RuntimeIdentifier '${{ matrix.rid }}'
+      - name: Verify the extracted archive
+        run: |
+          $archive = Get-ChildItem dist/releases -File | Where-Object { $_.Name -match '\.(zip|tar\.gz)$' }
+          $nupkg = Get-ChildItem dist/nuget -File -Filter '*.nupkg' | Select-Object -First 1
+          if (-not $nupkg) { throw 'No .nupkg found in dist/nuget.' }
+          ./scripts/check-release.ps1 -Archive $archive.FullName -NuGetPackage $nupkg.FullName
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: docupatch-${{ matrix.rid }}
+          path: dist/releases/*
+          if-no-files-found: error
+          retention-days: 7
