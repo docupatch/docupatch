@@ -17,7 +17,7 @@ Compare the archive with its `.sha256` file on the release page first, then:
 - **macOS:** after extracting, remove the quarantine flag from the folder:
 
   ```sh
-  xattr -dr com.apple.quarantine ~/tools/docupatch-0.1.0-osx-arm64
+  xattr -dr com.apple.quarantine ~/tools/docupatch-0.2.0-osx-arm64
   ```
 
 On a managed computer, follow your organization's software policy.
@@ -30,17 +30,17 @@ Windows, `DocuPatch` on macOS and Linux. The paths below are examples.
 **Claude Code**
 
 ```sh
-claude mcp add --scope user docupatch -- /home/user/tools/docupatch-0.1.0-linux-x64/DocuPatch
+claude mcp add --scope user docupatch -- /home/user/tools/docupatch-0.2.0-linux-x64/DocuPatch
 ```
 
 **Codex**
 
 ```sh
-codex mcp add docupatch -- /home/user/tools/docupatch-0.1.0-linux-x64/DocuPatch
+codex mcp add docupatch -- /home/user/tools/docupatch-0.2.0-linux-x64/DocuPatch
 ```
 
 On Windows, put the path in quotes, for example
-`"C:/tools/docupatch-0.1.0-win-x64/DocuPatch.exe"`.
+`"C:/tools/docupatch-0.2.0-win-x64/DocuPatch.exe"`.
 
 **Claude Desktop**
 
@@ -51,7 +51,7 @@ Open **Settings > Developer > Edit Config**, add DocuPatch to
 {
   "mcpServers": {
     "docupatch": {
-      "command": "C:/tools/docupatch-0.1.0-win-x64/DocuPatch.exe",
+      "command": "C:/tools/docupatch-0.2.0-win-x64/DocuPatch.exe",
       "args": []
     }
   }

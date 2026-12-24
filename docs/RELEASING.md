@@ -48,7 +48,7 @@ not notarized on macOS.
 ## Verify the actual archive
 
 ```powershell
-./scripts/check-release.ps1 -Archive dist/releases/docupatch-0.1.0-win-x64.zip
+./scripts/check-release.ps1 -Archive dist/releases/docupatch-0.2.0-win-x64.zip
 ```
 
 This verifies the checksum, extracts into a new `dist/verify/` directory, and runs

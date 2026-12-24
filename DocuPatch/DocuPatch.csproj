@@ -14,7 +14,7 @@
     
     <!-- Package Metadata -->
     <PackageId>DocuPatch</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>svincent240</Authors>
     <Description>MCP server for surgical editing of Word documents (.docx) via JSON commands</Description>
     <PackageProjectUrl>https://github.com/docupatch/docupatch</PackageProjectUrl>
