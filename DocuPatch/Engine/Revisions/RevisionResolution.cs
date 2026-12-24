@@ -159,7 +159,8 @@ public sealed class RevisionResolution
             var author = mark.Attribute(W + "author")?.Value;
             var inside = RevisionResolver.Changes(block).ToList();
             var own = inside.Where(c => c.Name == mark.Name && c.Attribute(W + "author")?.Value == author).ToHashSet();
-            if (inside.Count == own.Count && block.Descendants(W + "r").All(r => r.Ancestors(mark.Name).Any(own.Contains))) chosen.UnionWith(own);
+            var formatting = inside.Where(c => c.Name == W + "pPrChange" && c.Attribute(W + "author")?.Value == author && mark.Name == W + "ins").ToList();
+            if (inside.Count == own.Count + formatting.Count && block.Descendants(W + "r").All(r => r.Ancestors(mark.Name).Any(own.Contains))) chosen.UnionWith(own.Concat(formatting));
         }
     }
 

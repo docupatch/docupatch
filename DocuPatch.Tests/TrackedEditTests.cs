@@ -127,6 +127,27 @@ public class TrackedEditTests
         Assert.Contains("reply to", f.Explore());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainParagraphInsertedInAListKeepsTheListTogether(bool numberedByStyle)
+    {
+        using var f = Sample();
+        f.Edit(new { numbered = new[] { "Item one", "Item two" } });
+        if (numberedByStyle)
+        {
+            var numId = Document(f).Descendants(W + "p").Single(p => p.Value == "Item two").Descendants(W + "numId").Single().Attribute(W + "val")!.Value;
+            f.Edit(new { create_style = "Clause", numbering = new { num_id = int.Parse(numId), level = 0 } });
+            f.Edit(new { edit = Id(f, "Item one"), style = "Clause" }, new { edit = Id(f, "Item two"), style = "Clause" });
+        }
+        Tracked(f, new { add_after = Id(f, "Item one"), text = "Plain", style = "Normal" });
+        var added = Document(f).Descendants(W + "p").Single(p => p.Value == "Plain");
+        Assert.Single(added.Descendants(W + "pPrChange"));
+        Ok(f.TryEdit(new { reject_changes = Id(f, "Plain") })); // one change to the reader: text, mark, and formatting
+        Assert.DoesNotContain("Plain", Document(f).Value);
+        Assert.Empty(Document(f).Descendants(W + "pPrChange"));
+    }
+
     [Fact]
     public void DryRunReportsAndSavesNothing()
     {

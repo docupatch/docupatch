@@ -131,6 +131,21 @@ public class RevisionMergerTests
     }
 
     [Fact]
+    public void PlainParagraphInsertedBeforeAListItemRecordsTheItemsFormatting()
+    {
+        const string item = "<w:pPr><w:numPr><w:ilvl w:val='0'/><w:numId w:val='1'/></w:numPr></w:pPr>";
+        var merged = Merge(Body(P(1, item + R("one")) + P(2, item + R("two")) + P(3, R("end"))), b =>
+        {
+            Para(b, 1).AddAfterSelf(new XElement(W + "p", new XAttribute(W14 + "paraId", 7.ToString("X8")), new XElement(W + "r", new XElement(W + "t", "new"))));
+            Para(b, 2).AddAfterSelf(new XElement(W + "p", new XAttribute(W14 + "paraId", 8.ToString("X8")), new XElement(W + "r", new XElement(W + "t", "new"))));
+        });
+        var record = Assert.Single(merged.Descendants(W + "pPrChange"));
+        Assert.Equal("00000007", record.Parent!.Parent!.Attribute(W14 + "paraId")!.Value);
+        Assert.Equal("1", record.Descendants(W + "numId").Single().Attribute(W + "val")!.Value);
+        Assert.Same(record, record.Parent.Elements().Last());
+    }
+
+    [Fact]
     public void ChangeInsideATextBoxIsRefused()
     {
         var original = Body(P(1, $"<w:r><w:pict><w:txbxContent>{P(9, R("box"))}</w:txbxContent></w:pict></w:r>"));

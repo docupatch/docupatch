@@ -66,7 +66,10 @@ public sealed class TrackedEdit
             "commentRangeStart" or "commentRangeEnd" or "commentReference" => removedComments.Contains(marker.Attribute(W + "id")?.Value ?? ""),
             _ => false
         };
-        var merger = new RevisionMerger(_author, DateTime.UtcNow, FirstFreeId(), newParaId, Removed);
+        var merger = new RevisionMerger(_author, DateTime.UtcNow, FirstFreeId(), newParaId, Removed)
+        {
+            IsListStyle = style => Commands.List.ListHelpers.GetStyleNumberingInfo(_structure.Styles, style) is { numId: not 0 }
+        };
 
         foreach (var (part, content) in _structure.ContentParts().ToList())
         {

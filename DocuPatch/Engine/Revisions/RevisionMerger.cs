@@ -19,6 +19,7 @@ public sealed class RevisionMerger
     private readonly string _date;
     private readonly Func<string> _newParaId;
     private readonly Func<XElement, bool> _markerRemoved;
+    private readonly Dictionary<string, bool> _listStyles = new(StringComparer.Ordinal);
     private int _nextId;
     private HashSet<string> _markersAfter = [];
     private HashSet<string> _idsAfter = [];
@@ -40,6 +41,8 @@ public sealed class RevisionMerger
 
     /// <summary>The w:id values of the changes this merge recorded.</summary>
     public HashSet<string> RecordedIds { get; } = new(StringComparer.Ordinal);
+    /// <summary>Whether a paragraph style puts its paragraphs in a list.</summary>
+    public Func<string, bool> IsListStyle { get; init; } = _ => false;
     public int NextId => _nextId;
     public bool IsRecorded(XElement change) => change.Attribute(W + "id")?.Value is { } id && RecordedIds.Contains(id);
 
@@ -51,6 +54,7 @@ public sealed class RevisionMerger
         _idsAfter = ParagraphIds(after);
         var result = Container(original, before, after);
         MarkControls(result);
+        KeepListsTogether(result);
         return result;
     }
 
@@ -75,6 +79,36 @@ public sealed class RevisionMerger
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// When an unnumbered paragraph is inserted in front of a list item and later rejected, Word restarts the list
+    /// at that item, unless the inserted paragraph is also recorded as having had the item's formatting. Word
+    /// writes that record itself when such a paragraph is typed.
+    /// </summary>
+    private void KeepListsTogether(XElement root)
+    {
+        foreach (var item in root.Descendants(W + "p").Where(p => IsListItem(p.Element(W + "pPr"))).ToList())
+        {
+            var format = item.Element(W + "pPr")!;
+            for (var previous = item.ElementsBeforeSelf().LastOrDefault(e => !IsMarker(e));
+                 previous?.Name == W + "p" && previous.Element(W + "pPr") is { } own && own.Element(W + "rPr")?.Elements(W + "ins").Any(IsRecorded) == true;
+                 previous = previous.ElementsBeforeSelf().LastOrDefault(e => !IsMarker(e)))
+            {
+                if (IsListItem(own) || own.Element(W + "pPrChange") != null) continue;
+                var change = Change("pPrChange");
+                change.Add(new XElement(W + "pPr", format.Elements().Where(e => e.Name.LocalName is not ("rPr" or "sectPr" or "pPrChange")).Select(e => new XElement(e))));
+                own.Add(change); // always the last child
+            }
+        }
+    }
+
+    private bool IsListItem(XElement? properties)
+    {
+        if (properties?.Element(W + "numPr")?.Element(W + "numId")?.Attribute(W + "val")?.Value is { } list) return list != "0";
+        if (properties?.Element(W + "pStyle")?.Attribute(W + "val")?.Value is not { } style) return false;
+        if (!_listStyles.TryGetValue(style, out var numbered)) _listStyles[style] = numbered = IsListStyle(style);
+        return numbered;
     }
 
     #region Blocks
