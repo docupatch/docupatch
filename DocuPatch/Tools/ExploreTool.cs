@@ -70,8 +70,8 @@ public class ExploreTool
     /// <returns>Markdown representation of the document structure</returns>
     [McpServerTool(Name = "explore")]
     [Description(@"Explore Word document structure without modifying the source file.
-Views: outline (default), targets, section, styles, lists, tables, links, full.
-Documents with Track Changes are opened automatically in read-only current/final view.
+Views: outline (default), targets, section, styles, lists, tables, links, full, changes (pending tracked changes).
+Documents with pending changes are shown as if all were accepted; edit them with trackChanges: true.
 Use 'help(command=""explore"")' for details on each view and how to use them.")]
     public string Explore(
         [Description("Path to the DOCX file")] string source,
@@ -136,11 +136,12 @@ Use 'help(command=""explore"")' for details on each view and how to use them.")]
                 "tables" => ViewType.Tables,
                 "links" => ViewType.Links,
                 "full" => ViewType.Full,
+                "changes" => ViewType.Changes,
                 _ => throw new InvalidCommandException(
                     $"Unknown view type: '{view}'",
                     null,
                     FindSimilarView(view),
-                    new[] { "outline", "targets", "section", "styles", "lists", "tables", "links", "full" })
+                    new[] { "outline", "targets", "section", "styles", "lists", "tables", "links", "full", "changes" })
             };
 
             if (page is < 1)
@@ -171,9 +172,10 @@ Use 'help(command=""explore"")' for details on each view and how to use them.")]
                 ViewType.Tables => _tablesView.Render(structure, target, rowFilter),
                 ViewType.Links => _linksView.Render(structure, target),
                 ViewType.Full => _fullView.Render(structure, target, page),
+                ViewType.Changes => ChangesView.Render(structure),
                 _ => throw new InvalidOperationException($"Unhandled view type: {viewType}")
             };
-            output = AddReadOnlyNotice(output, structure);
+            if (viewType != ViewType.Changes) output = AddReadOnlyNotice(output, structure);
             _logger.LogInformation("[STAGE] Explore.RenderView: complete, {Length} chars output", output.Length);;
 
             _logger.LogInformation("[STAGE] Explore.Complete: {ElementCount} elements, view: {View}", 
@@ -211,7 +213,7 @@ Use 'help(command=""explore"")' for details on each view and how to use them.")]
         }
 
         var notice = new System.Text.StringBuilder();
-        notice.AppendLine("⚠ READ-ONLY");
+        notice.AppendLine(_options.ReadOnly ? "⚠ READ-ONLY" : "⚠ READ-ONLY unless you edit with trackChanges: true");
 
         if (_options.ReadOnly)
         {
@@ -220,14 +222,14 @@ Use 'help(command=""explore"")' for details on each view and how to use them.")]
 
         if (structure.TrackChangesEnabled)
         {
-            notice.AppendLine("Track Changes is enabled in this document, so DocuPatch will not edit it.");
+            notice.AppendLine("Track Changes is enabled in this document, so DocuPatch edits it only with trackChanges: true.");
         }
 
         if (structure.HasTrackedRevisions)
         {
             var kinds = string.Join(", ", structure.TrackedRevisionKinds.OrderBy(kind => kind, StringComparer.Ordinal));
             notice.AppendLine($"Tracked revisions were found ({kinds}). Content is shown as a current/final view (all changes accepted): insertions and moved-to content are included; deletions and moved-from content are omitted, deleted rows and cells are removed, and paragraphs whose mark was deleted are joined to the following paragraph.");
-            notice.AppendLine("Complex table and range revisions may be approximate; use Word when exact revision markup matters.");
+            notice.AppendLine("Use view=\"changes\" to list the pending changes, and accept_changes or reject_changes to resolve them.");
         }
 
         notice.AppendLine();
@@ -373,5 +375,6 @@ public enum ViewType
     Lists,
     Tables,
     Links,
-    Full
+    Full,
+    Changes
 }

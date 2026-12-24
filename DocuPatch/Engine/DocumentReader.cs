@@ -41,20 +41,6 @@ public class DocumentReader
         Namespaces.W + "customXmlMoveToRangeEnd"
     };
 
-    private static readonly HashSet<XName> ExcludedCurrentViewContainers = new()
-    {
-        Namespaces.W + "del",
-        Namespaces.W + "moveFrom",
-        Namespaces.W + "conflictDel"
-    };
-
-    private static readonly HashSet<XName> IncludedCurrentViewContainers = new()
-    {
-        Namespaces.W + "ins",
-        Namespaces.W + "moveTo",
-        Namespaces.W + "conflictIns"
-    };
-
     private readonly ILogger<DocumentReader> _logger;
     private readonly DocumentCache _cache;
     private readonly IdRegistry _idRegistry;
@@ -220,6 +206,10 @@ public class DocumentReader
         DetectRevisionState(structure);
         if (structure.HasTrackedRevisions)
         {
+            foreach (var (part, content) in structure.ContentParts())
+                structure.OriginalContent[part] = new XElement(content.Root!);
+            if (structure.Styles?.Root is { } styles) structure.OriginalContent["styles"] = new XElement(styles);
+            if (structure.Numbering?.Root is { } numbering) structure.OriginalContent["numbering"] = new XElement(numbering);
             ProjectCurrentRevisionView(structure);
         }
 
@@ -597,130 +587,23 @@ public class DocumentReader
         if (structure.Styles != null) yield return structure.Styles;
     }
 
+    /// <summary>Replaces each part with the text as it reads once every pending change is accepted.</summary>
     private static void ProjectCurrentRevisionView(DocumentStructure structure)
     {
         foreach (var document in EnumerateContentDocuments(structure))
         {
-            // Structural revision marks live inside property elements, so they must be applied
-            // ("accept all") before the generic pass below strips them as metadata.
-            ApplyStructuralDeletions(document);
+            if (document.Root == null) continue;
+            Revisions.RevisionResolver.Resolve(document.Root, accept: true);
 
-            foreach (var excluded in document.Descendants()
-                         .Where(element => ExcludedCurrentViewContainers.Contains(element.Name))
-                         .ToList())
-            {
-                excluded.Remove();
-            }
-
-            foreach (var included in document.Descendants()
-                         .Where(element => IncludedCurrentViewContainers.Contains(element.Name))
-                         .Reverse()
-                         .ToList())
-            {
-                included.ReplaceWith(included.Nodes().ToList());
-            }
-
-            // Property-change elements contain the previous value. Current values live on
-            // their parent properties, so the historical payload must not reach the views.
-            foreach (var metadata in document.Descendants()
-                         .Where(element => RevisionElementNames.Contains(element.Name))
-                         .ToList())
-            {
-                metadata.Remove();
-            }
-        }
-    }
-
-    /// <summary>
-    /// Applies tracked deletions that are recorded as property markers rather than containers:
-    /// deleted rows (w:trPr/w:del), deleted cells (w:tcPr/w:cellDel), and deleted or moved-away
-    /// paragraph marks (w:pPr/w:rPr/w:del or w:moveFrom). A paragraph whose mark is deleted joins the
-    /// following paragraph: its content is prepended there and the following paragraph keeps its own
-    /// properties, as when Word accepts the deletion.
-    /// </summary>
-    private static void ApplyStructuralDeletions(XDocument document)
-    {
-        var w = Namespaces.W;
-
-        var affectedTables = new HashSet<XElement>();
-        foreach (var row in document.Descendants(w + "tr")
-                     .Where(row => row.Element(w + "trPr")?.Element(w + "del") != null)
-                     .ToList())
-        {
-            if (row.Ancestors(w + "tbl").FirstOrDefault() is { } owner) affectedTables.Add(owner);
-
-            // A row-level content control or custom XML wrapper that holds only this row goes with it.
-            var removable = row;
-            while (removable.Parent is { } parent)
-            {
-                if (parent.Name == w + "sdtContent" && parent.Parent?.Name == w + "sdt" && parent.Elements().Count() == 1)
-                    removable = parent.Parent;
-                else if (parent.Name == w + "customXml" && parent.Elements().Count(e => e.Name != w + "customXmlPr") == 1)
-                    removable = parent;
-                else
-                    break;
-            }
-            removable.Remove();
-        }
-
-        // A table whose rows were all deleted is deleted with them.
-        foreach (var table in affectedTables.Where(table => table.Parent != null && !table.Descendants(w + "tr").Any()))
-        {
-            table.Remove();
-        }
-
-        foreach (var cell in document.Descendants(w + "tc")
-                     .Where(cell => cell.Element(w + "tcPr")?.Element(w + "cellDel") != null)
-                     .ToList())
-        {
-            cell.Remove();
-        }
-
-        foreach (var paragraph in document.Descendants(w + "p")
-                     .Where(HasDeletedMark)
-                     .ToList())
-        {
-            var pPr = paragraph.Element(w + "pPr");
-            // The next block-level sibling (range markers such as bookmarks are skipped). Only an
-            // immediately following paragraph can absorb the content; a table or a wrapper (content
-            // control, custom XML, markup-compatibility block) stops the merge so text stays in order.
-            var next = paragraph.ElementsAfterSelf().FirstOrDefault(IsBlockLevel);
-            if (pPr?.Element(w + "sectPr") != null || next?.Name != w + "p")
-            {
-                // Word keeps a section break or a mark that cannot join a following paragraph.
-                continue;
-            }
-
-            var content = paragraph.Nodes()
-                .Where(node => node is not XElement element || element.Name != w + "pPr")
-                .ToList();
-            foreach (var node in content) node.Remove();
-
-            var nextPPr = next.Element(w + "pPr");
-            if (nextPPr != null) nextPPr.AddAfterSelf(content);
-            else next.AddFirst(content);
-            paragraph.Remove();
-        }
-
-        static bool IsBlockLevel(XElement element) =>
-            element.Name == Namespaces.W + "p" || element.Name == Namespaces.W + "tbl" ||
-            element.Name == Namespaces.W + "sdt" || element.Name == Namespaces.W + "customXml" ||
-            element.Name == Namespaces.W + "altChunk" || element.Name == Namespaces.W + "sectPr" ||
-            element.Name == Namespaces.W + "ins" || element.Name == Namespaces.W + "del" ||
-            element.Name == Namespaces.W + "moveTo" || element.Name == Namespaces.W + "moveFrom" ||
-            element.Name == Namespaces.Mc + "AlternateContent";
-
-        static bool HasDeletedMark(XElement paragraph)
-        {
-            var markProperties = paragraph.Element(Namespaces.W + "pPr")?.Element(Namespaces.W + "rPr");
-            return markProperties?.Element(Namespaces.W + "del") != null ||
-                   markProperties?.Element(Namespaces.W + "moveFrom") != null;
+            // Stray markers without their partner hold no content and mean nothing in the accepted text.
+            foreach (var marker in document.Descendants().Where(element => RevisionElementNames.Contains(element.Name)).ToList())
+                marker.Remove();
         }
     }
 
     private static void ValidateAccess(DocumentStructure structure, DocumentAccessMode accessMode)
     {
-        if (accessMode == DocumentAccessMode.ReadOnly)
+        if (accessMode is DocumentAccessMode.ReadOnly or DocumentAccessMode.Tracked)
         {
             return;
         }
@@ -730,7 +613,7 @@ public class DocumentReader
             throw new UnsupportedDocumentException(
                 $"Document '{structure.FilePath}' contains tracked revisions and is available only in read-only mode.",
                 "TRACKED_CHANGES_PRESENT",
-                "Use explore to inspect the current/final view, or accept/reject all changes in Word before editing.");
+                "Use explore to inspect the current/final view. To edit, pass trackChanges: true so your edits are recorded beside the pending changes, or accept or reject the changes first.");
         }
 
         if (structure.TrackChangesEnabled)
@@ -738,7 +621,7 @@ public class DocumentReader
             throw new UnsupportedDocumentException(
                 $"Document '{structure.FilePath}' has Track Changes enabled and is available only in read-only mode.",
                 "TRACK_CHANGES_ENABLED",
-                "Use explore to inspect it, or disable Track Changes in Word before editing.");
+                "Pass trackChanges: true to record your edits as tracked changes, or disable Track Changes in Word before editing.");
         }
     }
 

@@ -3,6 +3,7 @@ using DocuPatch.Commands;
 using DocuPatch.Commands.List;
 using DocuPatch.Commands.Style;
 using DocuPatch.Commands.Table;
+using DocuPatch.Engine.Revisions;
 using DocuPatch.Exceptions;
 using DocuPatch.Models;
 using Microsoft.Extensions.Logging;
@@ -99,6 +100,9 @@ public class CommandExecutor
 
     // preserve_layout for the current batch (target-dependent checks run per command)
     private bool _preserveLayout;
+
+    // Author to record this batch's changes under, or null for an ordinary edit.
+    private string? _trackAuthor;
     
     // Track last list item ID for continue_from: "PREV" on list commands
     private string? _prevListItemId;
@@ -187,12 +191,14 @@ public class CommandExecutor
     /// <param name="outputPath">If specified, save to this path instead of source path</param>
     /// <param name="preserveLayout">If true, also reject commands whose layout effect depends on their target
     /// (deleting or moving a section break, a table, or a table row)</param>
+    /// <param name="trackAuthor">If set, save the batch as tracked changes by this author</param>
     public EditResult Execute(DocumentStructure structure, IList<Command> commands, bool dryRun = false, string? outputPath = null,
-        bool preserveLayout = false)
+        bool preserveLayout = false, string? trackAuthor = null)
     {
         try
         {
             _preserveLayout = preserveLayout;
+            _trackAuthor = trackAuthor;
             return ExecuteBatch(structure, commands, dryRun, outputPath);
         }
         catch
@@ -209,6 +215,9 @@ public class CommandExecutor
             structure.TemplatePlaceholderId = null;
         }
     }
+
+    /// <summary>Unused paragraph IDs for the document loaded last.</summary>
+    public (string ParaId, string TextId) NewParagraphIds() => _idRegistry.GenerateParaIds();
 
     private EditResult ExecuteBatch(DocumentStructure structure, IList<Command> commands, bool dryRun, string? outputPath)
     {
@@ -249,6 +258,7 @@ public class CommandExecutor
         // Begin edit session (fingerprint non-targeted elements)
         _logger.LogDebug("[STAGE] CommandExecutor.BeginSession: fingerprinting non-targets");
         var session = _safetyGuard.BeginEdit(structure, targetIds);
+        var tracked = _trackAuthor == null ? null : TrackedEdit.Begin(structure, _trackAuthor);
 
         // Process each command
         for (int i = 0; i < commands.Count; i++)
@@ -442,7 +452,18 @@ public class CommandExecutor
                 _reader.RebuildAfterEdit(structure);
                 ValidateStructuralInvariants(structure, preExistingViolations);
                 ValidateFieldStructure(structure, preExistingFieldOrphans);
+                if (tracked != null)
+                {
+                    var removedBookmarks = commands.Select(c => c.DeleteBookmark).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    result.TrackedChanges = tracked.Apply(session.RemovedCommentIds, removedBookmarks, _idRegistry.GenerateParaId);
+                }
                 _writer.Save(structure, savePath, outputVersion, validateOnly: dryRun, validationResult: result);
+                if (tracked != null)
+                {
+                    // The structure now holds revision markup, not the clean view later calls expect.
+                    _cache.Invalidate(structure.FilePath);
+                    _cache.Invalidate(savePath);
+                }
             }
             catch (Exception ex)
             {
@@ -1661,6 +1682,8 @@ public class CommandExecutor
             case CommandType.DeleteComment:
             case CommandType.DeleteFootnote:
             case CommandType.DeleteEndnote:
+            case CommandType.ReplyComment:
+            case CommandType.ResolveComment:
                 _annotationCommands.Execute(command, context, result);
                 break;
 

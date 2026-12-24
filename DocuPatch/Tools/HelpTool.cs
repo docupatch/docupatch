@@ -109,6 +109,11 @@ Dedicated option-level help has not yet been added for this operation. Unknown o
             ["add_section_break"] = "section_break",
             ["add_row_before"] = "add_row",
             ["add_comment"] = "annotations",
+            ["reply_comment"] = "annotations",
+            ["resolve_comment"] = "annotations",
+            ["reject_changes"] = "accept_changes",
+            ["track_changes"] = "accept_changes",
+            ["tracked_changes"] = "accept_changes",
             ["add_footnote"] = "annotations",
             ["add_endnote"] = "annotations",
             ["delete_comment"] = "annotations",
@@ -123,11 +128,14 @@ Dedicated option-level help has not yet been added for this operation. Unknown o
     private static readonly Dictionary<string, string> _commandDocs = new()
     {
         ["annotations"] = """
-### Commands: add_comment, add_footnote, add_endnote, delete_comment, delete_footnote, delete_endnote
+### Commands: add_comment, reply_comment, resolve_comment, add_footnote, add_endnote, delete_comment, delete_footnote, delete_endnote
 Add annotations to a paragraph, or delete a selected annotation without deleting surrounding text.
 
 ```json
 {"add_comment":"PARA_ID","text":"Review [source](https://example.com)","author":"Reviewer"}
+{"reply_comment":3,"text":"Fixed in the new wording","author":"Reviewer"}
+{"resolve_comment":3}
+{"resolve_comment":3,"resolved":false}
 {"add_footnote":"PARA_ID","text":"Supporting evidence","position":"end"}
 {"add_endnote":"PARA_ID","text":"Further reading","position":"start"}
 {"delete_comment":"PARA_ID","annotation_id":3}
@@ -137,6 +145,7 @@ Add annotations to a paragraph, or delete a selected annotation without deleting
 
 `text` supports Markdown emphasis and links, tabs, and Word field markers. Footnote and endnote references must target body paragraphs; `position` is `start` or `end` (default), or use `at` instead with `start`, `end`, or a text character index to place the reference inside the paragraph. Comments cannot target paragraphs inside another comment, and comment ranges never attach inside text boxes.
 Use `explore(view="full")` to read annotations and their references, or `view="targets"` to discover native annotation IDs and editable paragraph IDs. Edit annotation text with `edit` on its paragraph ID.
+`reply_comment` and `resolve_comment` take the comment's annotation ID. A reply to a reply joins the same thread. `"resolved": false` reopens a thread. Comments are never tracked changes, so these work with or without `trackChanges`.
 Like Word, `delete_comment` deletes the whole thread: the comment and its replies. Deletion requires `annotation_id` when the paragraph references more than one annotation of that kind; it is optional for a single annotation. A missing ID is an error. Returned `comment-N`, `footnote-N`, and `endnote-N` identifiers are annotation identifiers; use paragraph IDs for content edits. Annotation creation leaves the body `PREV` cursor unchanged.
 """,
         ["set_watermark"] = """
@@ -731,6 +740,30 @@ Behavior:
 Use this command intentionally when `explore` or `edit` reports `MISSING_PARA_IDS`, or when `edit` reports `DUPLICATE_PARA_IDS` (explore still works on such documents). Explore again afterwards to get the new IDs.
 """,
 
+        ["accept_changes"] = """
+### Tracked changes: trackChanges, accept_changes, reject_changes
+Pass `trackChanges: true` to `edit` (`"track_changes": true` in direct mode) to record a batch as Word tracked changes. `author` sets the name shown on them.
+
+```json
+{"tool":"edit","params":{"source":"doc.docx","output":"reviewed.docx","track_changes":true,"author":"Reviewer","commands":[{"edit":"PARA_ID","text":"Payment is due within sixty days."}]}}
+```
+
+List pending changes with `explore(view="changes")`. Resolve them with:
+```json
+{"accept_changes":"all"}
+{"accept_changes":"all","author":"Reviewer"}
+{"reject_changes":[12,13]}
+{"accept_changes":"PARA_ID"}
+```
+
+- A document with pending changes, or with Track Changes on, can be edited only with `trackChanges: true`. Other commands see it as if every change were accepted. Existing changes keep their author, date, and place.
+- Before saving, DocuPatch checks that rejecting the new changes gives back the document as it was and that accepting everything gives the edited document. If either fails, nothing is saved (`TRACKING_CHECK_FAILED`).
+- `CHANGE_NOT_TRACKABLE`: changes to existing styles, list definitions, theme, document properties, page background, content control settings, text boxes, section breaks, new or removed headers and footers, and table columns or merged cells. Run them in a separate edit without `trackChanges`. New styles and list definitions that an edit needs are added without tracking.
+- `PENDING_CHANGE_CONFLICT`: the edit touches formatting or a paragraph break that already has a pending change. Accept or reject that one first.
+- A moved paragraph is recorded as a deletion and an insertion.
+- `accept_changes` and `reject_changes` cannot share a batch with other commands. Both halves of a move are resolved together. Comments and notes go when the text they are attached to goes.
+""",
+
         ["explore"] = """
 ### Command: explore
 Read document structure to find IDs for editing.
@@ -739,8 +772,9 @@ Exploration never writes the source document. Documents with Track Changes enabl
 tracked revisions present are opened automatically in read-only current/final view:
 inserted and moved-to content is included; deleted and moved-from content is omitted,
 deleted rows and cells are removed, and a paragraph whose mark was deleted is joined to
-the next one. DocuPatch reports a warning when this projection is active, and edits remain
-blocked (`TRACKED_CHANGES_PRESENT`, or `TRACK_CHANGES_ENABLED` when tracking is on without revisions).
+the next one. DocuPatch reports a warning when this projection is active. Edits need
+`trackChanges: true`; without it they are refused (`TRACKED_CHANGES_PRESENT`, or
+`TRACK_CHANGES_ENABLED` when tracking is on without revisions). `view="changes"` lists the changes.
 
 Usage (direct-mode request form; over MCP, pass the `params` object as the tool's arguments):
 ```json

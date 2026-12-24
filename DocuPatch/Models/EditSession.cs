@@ -25,6 +25,9 @@ public class EditSession
     /// </summary>
     public HashSet<string> DeletedIds { get; } = new();
 
+    /// <summary>Comments deleted by a command, as opposed to ones that went with deleted text.</summary>
+    public HashSet<string> RemovedCommentIds { get; } = new(StringComparer.Ordinal);
+
     /// <summary>
     /// List of (paraId, insertAfterParaId) for new elements.
     /// </summary>

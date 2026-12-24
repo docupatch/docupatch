@@ -100,6 +100,7 @@ public class ViewHelpReviewRound2Tests
                 .Replace("\"new.docx\"", $"\"{Escape(Path.Combine(directory, $"new{index}.docx"))}\"")
                 .Replace("\"repaired.docx\"", $"\"{Escape(Path.Combine(directory, $"repaired{index}.docx"))}\"")
                 .Replace("\"filled.docx\"", $"\"{Escape(Path.Combine(directory, $"filled{index}.docx"))}\"")
+                .Replace("\"reviewed.docx\"", $"\"{Escape(Path.Combine(directory, $"reviewed{index}.docx"))}\"")
                 .Replace("PARA_ID", paragraphId)
                 .Replace("ROW_ID", rowId)
                 .Replace("\"page\":2", "\"page\":1"); // the fixture's full view has a single page

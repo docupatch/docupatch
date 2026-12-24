@@ -37,7 +37,8 @@ public class DirectRunner
             ["edit"] = new(StringComparer.Ordinal)
             {
                 "source", "commands", "output", "template", "dry_run", "dryRun",
-                "preserve_layout", "preserveLayout", "refresh", "overwrite"
+                "preserve_layout", "preserveLayout", "refresh", "overwrite",
+                "track_changes", "trackChanges", "author"
             },
             ["help"] = new(StringComparer.Ordinal)
             {
@@ -244,7 +245,9 @@ public class DirectRunner
             parameters.DryRun,
             parameters.PreserveLayout,
             parameters.Refresh,
-            parameters.Overwrite);
+            parameters.Overwrite,
+            parameters.TrackChanges,
+            parameters.Author);
     }
 
     private EditResult ExecuteEditWithResult(JsonElement paramsEl)
@@ -258,11 +261,13 @@ public class DirectRunner
             parameters.DryRun,
             parameters.PreserveLayout,
             parameters.Refresh,
-            parameters.Overwrite);
+            parameters.Overwrite,
+            parameters.TrackChanges,
+            parameters.Author);
     }
 
     private static (string Source, JsonElement Commands, string? Output, string? Template,
-        bool DryRun, bool PreserveLayout, bool Refresh, bool Overwrite) GetEditParameters(JsonElement paramsEl)
+        bool DryRun, bool PreserveLayout, bool Refresh, bool Overwrite, bool TrackChanges, string? Author) GetEditParameters(JsonElement paramsEl)
     {
         return (
             GetRequiredString(paramsEl, "source"),
@@ -272,7 +277,9 @@ public class DirectRunner
             GetOptionalBool(paramsEl, "dry_run", "dryRun") ?? false,
             GetOptionalBool(paramsEl, "preserve_layout", "preserveLayout") ?? false,
             GetOptionalBool(paramsEl, "refresh") ?? false,
-            GetOptionalBool(paramsEl, "overwrite") ?? false);
+            GetOptionalBool(paramsEl, "overwrite") ?? false,
+            GetOptionalBool(paramsEl, "track_changes", "trackChanges") ?? false,
+            GetOptionalString(paramsEl, "author"));
     }
 
     /// <summary>

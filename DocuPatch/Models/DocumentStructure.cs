@@ -219,6 +219,12 @@ public class DocumentStructure
     public HashSet<string> TrackedRevisionKinds { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Parts as they are on disk, with pending changes, when the loaded content is the clean view of them
+    /// (keyed like <see cref="ContentParts"/>, plus "styles" and "numbering"). Empty when nothing is pending.
+    /// </summary>
+    public Dictionary<string, XElement> OriginalContent { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Whether the source contains tracked revision markup.
     /// </summary>
     public bool HasTrackedRevisions => TrackedRevisionKinds.Count > 0;

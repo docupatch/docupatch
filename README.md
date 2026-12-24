@@ -200,9 +200,10 @@ to disable edits. See [direct-mode usage](DEV_TESTING.md).
   preserves surrounding mixed formatting. Ambiguous operations are rejected.
 - **Layout guard:** `preserveLayout` rejects explicit layout and formatting changes.
   Replacement text can still reflow and change pagination.
-- **Track Changes:** documents with tracking enabled or revisions present are
-  read-only. Exploration provides a current/final projection where supported.
-  DocuPatch does not author tracked revisions.
+- **Track Changes:** pass `trackChanges: true` to record edits as Word tracked
+  changes, beside any that are already there. Documents with pending changes, or with
+  tracking on, can be edited only this way. Edits Word cannot track, such as changes to
+  styles or table columns, are refused. See [USAGE](docs/USAGE.md#tracked-changes-and-comments).
 - **Document IDs:** missing or duplicate paragraph/row IDs can require explicit
   `repair_missing_ids`, followed by another exploration.
 - **Size limits:** packages with an XML part over 128 MB uncompressed, or elements

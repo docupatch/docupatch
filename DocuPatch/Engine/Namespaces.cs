@@ -67,6 +67,7 @@ public static class Namespaces
         public const string Settings = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
         public const string Numbering = "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml";
         public const string Comments = "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml";
+        public const string CommentsExtended = "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml";
         public const string Footnotes = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml";
         public const string Endnotes = "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml";
         public const string Theme = "application/vnd.openxmlformats-officedocument.theme+xml";

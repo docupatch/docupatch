@@ -5,7 +5,8 @@ DocuPatch is an MCP server and command-line development tool for surgical editin
 ## Features
 
 - Explore Word documents and expose stable target IDs for editing.
-- Explore Track Changes documents safely in an automatic read-only current/final view.
+- Record edits as Word tracked changes, and accept or reject changes one by one or all together.
+- Add, answer, resolve, and delete comments.
 - Apply structured edits such as paragraphs, headings, lists, tables, sections, headers, footers, fields, annotations, and images.
 - Copy a paragraph, table, or whole block (such as a form appendix) one or more times with its exact formatting, with per-copy text changes.
 - Import Markdown block structure into a DOCX template through reusable, validated JSON profiles.
@@ -130,12 +131,41 @@ prefix, 7 lose their first character, 8 or more their first two (`report.docx` â
 `~$port.docx`), so two names differing only there share one, as they do in Word. Temporary and recovery files are
 hidden (leading dot) and named to fit the 255-byte file name limit.
 
-Documents with Track Changes enabled or tracked revisions present are always read-only.
-`explore` reports this state and, when revisions exist, shows a current/final projection:
-insertions and moved-to content are included; deletions and moved-from content are
-omitted, deleted rows and cells are removed, and a paragraph whose mark was deleted is
-joined to the next one. Exact complex table or range revision markup should still be
-reviewed in Word.
+## Tracked changes and comments
+
+Record edits as tracked changes, under a name of your choice:
+
+```sh
+echo '{"tool":"edit","params":{"source":"contract.docx","output":"reviewed.docx","trackChanges":true,"author":"Reviewer","commands":[{"edit":"PARA_ID","text":"Payment is due within sixty days."}]}}' \
+  | dotnet run --project DocuPatch -- --direct
+```
+
+The commands are the usual ones. Changes already in the document stay as they are, with
+their authors and dates. Before saving, DocuPatch checks that rejecting the new changes
+gives back the original and that accepting everything gives the edited text; if not,
+nothing is saved (`TRACKING_CHECK_FAILED`).
+
+- Without `trackChanges`, a document that has pending changes or has Track Changes turned
+  on is refused, as before. `explore` shows such documents as they read once every change
+  is accepted.
+- `explore` with `"view":"changes"` lists the pending changes with their IDs and authors.
+- `{"accept_changes":"all"}` and `{"reject_changes":"all"}` settle everything. Instead of
+  `"all"`, give a change ID, a paragraph or row ID, or a list; `"author"` limits it to one
+  person's changes. Send these without `trackChanges`.
+- Moved text is recorded as a deletion and an insertion, not as a Word "move".
+- Edits that cannot be tracked are refused with `CHANGE_NOT_TRACKABLE`: changes to existing
+  styles, list definitions or document settings, added or removed table columns, merged
+  cells, section breaks, new or removed headers and footers, and text inside text boxes. Edits that collide with someone's pending change are refused with
+  `PENDING_CHANGE_CONFLICT`.
+
+Comments work with or without tracking and are never tracked themselves:
+
+```json
+{"add_comment":"PARA_ID","text":"Is this date right?","author":"Reviewer"}
+{"reply_comment":3,"text":"Yes, confirmed.","author":"Editor"}
+{"resolve_comment":3}
+{"resolve_comment":3,"resolved":false}
+```
 
 See [DEV_TESTING.md](../DEV_TESTING.md) for more direct-mode examples.
 

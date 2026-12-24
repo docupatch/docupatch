@@ -52,7 +52,7 @@ internal static class AnnotationView
                 var id = annotation.Attribute(Namespaces.W + "id")?.Value ?? "?";
                 var referencedBy = references.TryGetValue((name, id), out var ids) ? ids : new List<string>();
                 output.AppendLine($"- {name}-{id} (annotation_id: {id}; referenced by: {string.Join(", ", referencedBy)})" +
-                    (name == "comment" ? $" — {annotation.Attribute(Namespaces.W + "author")?.Value}" : ""));
+                    (name == "comment" ? $" — {annotation.Attribute(Namespaces.W + "author")?.Value}{ThreadState(structure, annotation)}" : ""));
                 foreach (var paragraph in ViewBlocks.AllParagraphs(annotation))
                 {
                     var paragraphId = paragraph.Attribute(Namespaces.W14 + "paraId")?.Value;
@@ -62,6 +62,13 @@ internal static class AnnotationView
             }
             markBreak?.Invoke(null);
         }
+    }
+
+    private static string ThreadState(DocumentStructure structure, XElement comment)
+    {
+        var start = Engine.Revisions.CommentThreads.Start(structure, comment);
+        return (start == comment ? "" : $", reply to comment-{start.Attribute(Namespaces.W + "id")?.Value}") +
+               (Engine.Revisions.CommentThreads.IsResolved(structure, comment) ? ", resolved" : "");
     }
 
     /// <summary>Paragraph IDs (distinct, in document order) referencing each annotation, keyed by kind and ID.</summary>

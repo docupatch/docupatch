@@ -6,5 +6,7 @@ namespace DocuPatch.Models;
 public enum DocumentAccessMode
 {
     ReadOnly,
-    Editable
+    Editable,
+    /// <summary>Editable, with every difference saved as a tracked change; pending changes are allowed.</summary>
+    Tracked
 }

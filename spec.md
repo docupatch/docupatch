@@ -80,6 +80,7 @@ DocuPatch/
 │   ├── TemplateFiller.cs      # Placeholder fill: split runs, repeated rows, strict errors
 │   ├── TemplateInspector.cs   # Read-only: fields, JSON Schema and example data of a template
 │   ├── TemplateExporter.cs    # New folder: template.docx, schema, example, README, generate.py/.ps1
+│   ├── Revisions/             # Tracked changes: merge markup, accept/reject, pre-save check, comment threads
 │   ├── DocumentCache.cs       # Cache by path+mtime, auto-invalidate
 │   ├── CommandExecutor.cs     # Route and apply commands
 │   ├── CommandValidator.cs    # Validate keys, suggest fixes
@@ -740,6 +741,9 @@ The per-operation allowlist is the single table `CommandValidator.OperationOptio
 |------|---------|
 | `DUPLICATE_PARA_IDS` | Some `w14:paraId` values are used by more than one paragraph/row. Explore works; edit is refused. Run `{"repair_missing_ids":true}` alone, then explore again. |
 | `INVALID_PARA_IDS` | Some `w14:paraId` values are outside 00000001–7FFFFFFF (or not 8 hex digits). Explore works; edit is refused until `{"repair_missing_ids":true}` replaces them. |
+| `CHANGE_NOT_TRACKABLE` | With `trackChanges`, an edit Word cannot record as a tracked change; nothing changed. |
+| `PENDING_CHANGE_CONFLICT` | With `trackChanges`, an edit that collides with a change already pending; nothing changed. |
+| `TRACKING_CHECK_FAILED` | Rejecting the new changes would not restore the original, or accepting all would not give the edited text; nothing changed. |
 | `DESTINATION_READ_ONLY` | The output file has the read-only attribute; nothing changed. |
 | `OUTPUT_EXISTS` | `output` names an existing file other than `source` and `overwrite` is not true (edit and fill); nothing changed. |
 | `FILE_LOCKED` | Another program has the document open: a sharing violation (Windows, SMB servers), a held lock, or, on macOS and Linux (dry runs too), an editor's owner file beside it or beside a link's target (Word's: `~$` replacing the first 0/1/2 characters of names of up to 6/7/8+ characters before the extension; LibreOffice's `.~lock.name#`), which is named with a note to delete it if it is left over from a crash; nothing changed. |
@@ -764,7 +768,7 @@ The per-operation allowlist is the single table `CommandValidator.OperationOptio
 - Automatic merging of concurrent edits (content-version conflicts are rejected)
 - Undo/history
 - Documents with missing `w14:paraId` until explicitly repaired
-- Editing Track Changes documents (read-only exploration is supported)
+- Tracking changes to styles, list definitions, settings, table columns, or text boxes (refused)
 - Nested tables
 - Creating or editing content controls, other than `add_placeholder` and removal
 
@@ -1650,6 +1654,9 @@ Set to `false` to remove: `{"edit_section": "document", "page_borders": false}`
 {"add_comment":"PARA_ID","text":"Review [source](https://example.com)","author":"Reviewer"}
 {"add_footnote":"PARA_ID","text":"Supporting evidence","position":"end"}
 {"add_endnote":"PARA_ID","text":"Further reading","position":"start"}
+{"reply_comment":3,"text":"Agreed","author":"Editor"}
+{"resolve_comment":3}
+{"resolve_comment":3,"resolved":false}
 {"delete_comment":"PARA_ID","annotation_id":3}
 {"delete_footnote":"PARA_ID","annotation_id":2}
 {"delete_endnote":"PARA_ID","annotation_id":1}
@@ -1664,6 +1671,10 @@ endnote references require a body paragraph outside any text box; `position` is 
 Annotation creation preserves the body `PREV` cursor. Unrelated annotation paragraphs
 are protected by the same fingerprint checks as body content. `add_comment` cannot target
 paragraphs inside comments, and comment ranges never attach inside text boxes.
+
+`reply_comment` and `resolve_comment` take the comment's annotation ID. A reply to a reply joins the same
+thread; `"resolved": false` reopens one. Both write entries to `commentsExtended.xml`, creating the part if
+needed. Comments are never tracked changes, so they work the same with `trackChanges`.
 
 `delete_comment` deletes the whole thread like Word: replies are found through
 `commentsExtended.xml` (`w15:commentEx` `paraIdParent` = the parent's last paragraph `paraId`), and
@@ -1786,7 +1797,7 @@ explore(source: string, view?: "outline"|"targets"|"section"|"styles"|"lists"|"t
 
 **Headers/footers:** A part shared by several sections is rendered in full once; later sections show `Header (default) — inherited from section N (shown above)` (or `— same part as section N`), and the outline's section context adds `; inherited by sections …`. With Different First Page (or odd/even pages) on and no such header defined, the view shows `Header (first page) — none (blank)`. Tables whose rows are inside content controls are marked `(in content controls)` and list cell paragraph IDs instead of row targets.
 
-**Track Changes:** The current/final view includes insertions and moved-to content, omits deletions and moved-from content, removes deleted rows and cells, and joins a paragraph whose mark was deleted to the next one. Edits remain blocked (`TRACKED_CHANGES_PRESENT`).
+**Track Changes:** The current/final view includes insertions and moved-to content, omits deletions and moved-from content, removes deleted rows and cells, and joins a paragraph whose mark was deleted to the next one. Edits need `trackChanges: true` (otherwise `TRACKED_CHANGES_PRESENT` or `TRACK_CHANGES_ENABLED`), or `accept_changes`/`reject_changes`. `view="changes"` lists pending changes.
 
 **Outline (default):** ~150 tokens for typical document
 ```
@@ -2240,5 +2251,5 @@ Raw OMML XML. Namespace: `m:` = `http://schemas.openxmlformats.org/officeDocumen
 - Automatic merging of concurrent edits to the same document (content-version conflicts are rejected)
 - Undo/history (use output parameter for new file)
 - Documents with missing `w14:paraId` until explicitly repaired
-- Editing Track Changes documents (explore provides a read-only current/final projection)
+- Tracking changes to styles, list definitions, settings, table columns, or text boxes (refused)
 - Nested tables (tables inside table cells)

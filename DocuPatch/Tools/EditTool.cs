@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using DocuPatch.Engine;
+using DocuPatch.Engine.Revisions;
 using DocuPatch.Exceptions;
 using DocuPatch.Import;
 using DocuPatch.Models;
@@ -76,9 +77,11 @@ A successful result confirms command execution, protected-element checks, and pa
         [Description("Validate without saving")] bool dryRun = false,
         [Description("Reject explicit layout and formatting changes; content edits may still repaginate")] bool preserveLayout = false,
         [Description("Force reload from disk, clearing any cached state (as in explore)")] bool refresh = false,
-        [Description("Allow replacing an existing file at output (a different file from source)")] bool overwrite = false)
+        [Description("Allow replacing an existing file at output (a different file from source)")] bool overwrite = false,
+        [Description("Record the edits as Word tracked changes, beside any pending ones. Required for documents with pending changes")] bool trackChanges = false,
+        [Description("Name shown on tracked changes and new comments (default DocuPatch)")] string? author = null)
     {
-        var result = EditInternal(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite);
+        var result = EditInternal(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite, trackChanges, author);
         return result.ToMarkdown();
     }
 
@@ -87,20 +90,21 @@ A successful result confirms command execution, protected-element checks, and pa
     /// Used by DirectRunner for JSON output mode.
     /// </summary>
     public EditResult EditWithResult(string source, JsonElement commands, string? output = null, 
-        string? template = null, bool dryRun = false, bool preserveLayout = false, bool refresh = false, bool overwrite = false)
+        string? template = null, bool dryRun = false, bool preserveLayout = false, bool refresh = false, bool overwrite = false,
+        bool trackChanges = false, string? author = null)
     {
-        return EditInternal(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite);
+        return EditInternal(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite, trackChanges, author);
     }
 
     private EditResult EditInternal(string source, JsonElement commands, string? output, 
-        string? template, bool dryRun, bool preserveLayout, bool refresh, bool overwrite)
+        string? template, bool dryRun, bool preserveLayout, bool refresh, bool overwrite, bool trackChanges, string? author)
     {
         return _operationCoordinator.Execute(
-            () => EditInternalCore(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite));
+            () => EditInternalCore(source, commands, output, template, dryRun, preserveLayout, refresh, overwrite, trackChanges, author));
     }
 
     private EditResult EditInternalCore(string source, JsonElement commands, string? output,
-        string? template, bool dryRun, bool preserveLayout, bool refresh, bool overwrite)
+        string? template, bool dryRun, bool preserveLayout, bool refresh, bool overwrite, bool trackChanges, string? author)
     {
         try
         {
@@ -122,6 +126,16 @@ A successful result confirms command execution, protected-element checks, and pa
             FillTool.RequireValidPath(source, "source");
             FillTool.RequireValidPath(output, "output");
             FillTool.RequireValidPath(template, "template");
+
+            if (author != null)
+            {
+                if (string.IsNullOrWhiteSpace(author)) throw new InvalidCommandException("author must not be blank");
+                RunBuilder.ValidateText(author, "Author");
+            }
+            if (trackChanges && template != null)
+                throw new InvalidCommandException(
+                    "trackChanges cannot be combined with template: a new document has nothing to track changes against",
+                    "Create the document first, then edit it with trackChanges: true.");
 
             // An output path that names another existing file replaces it only when asked, as fill does.
             if (output != null && !overwrite && template == null && FileVersion.Capture(output).Exists &&
@@ -166,6 +180,8 @@ A successful result confirms command execution, protected-element checks, and pa
 
             _logger.LogDebug("[STAGE] Edit.ParseCommands: parsing JSON to command objects");
             var commandList = ParseCommands(commands);
+            if (author != null)
+                foreach (var command in commandList.Where(c => c.AddComment != null)) command.Author ??= author;
             _logger.LogDebug("[STAGE] Edit.ParseCommands: parsed {Count} commands", commandList.Count);
 
             if (commandList.Any(command => command.GetCommandType() == CommandType.RepairMissingIds))
@@ -173,6 +189,9 @@ A successful result confirms command execution, protected-element checks, and pa
                 _reader.EnsureEditableSource(source);
                 return RepairMissingIds(source, output, template, dryRun, commandList);
             }
+
+            if (commandList.Any(IsResolveCommand))
+                return ResolveChanges(source, output, template, dryRun, commandList);
 
             // Load or create document
             _logger.LogDebug("[STAGE] Edit.LoadDocument: loading source");
@@ -210,7 +229,7 @@ A successful result confirms command execution, protected-element checks, and pa
                 }
                 else
                 {
-                    structure = _reader.Load(source);
+                    structure = _reader.Load(source, trackChanges ? DocumentAccessMode.Tracked : DocumentAccessMode.Editable);
                     _logger.LogDebug("[STAGE] Edit.LoadDocument: loaded {Count} elements", structure.AllElements.Count);
                 }
 
@@ -221,7 +240,8 @@ A successful result confirms command execution, protected-element checks, and pa
 
                 // Execute commands
                 _logger.LogInformation("[STAGE] Edit.Execute: executing {Count} commands", commandList.Count);
-                var result = _executor.Execute(structure, commandList, dryRun, createdPath != null ? null : output, preserveLayout);
+                var result = _executor.Execute(structure, commandList, dryRun, createdPath != null ? null : output, preserveLayout,
+                    trackChanges ? author ?? "DocuPatch" : null);
                 _logger.LogInformation("[STAGE] Edit.Execute: {Succeeded} succeeded, {Failed} failed",
                     result.Succeeded.Count, result.Failed.Count);
 
@@ -286,6 +306,54 @@ A successful result confirms command execution, protected-element checks, and pa
         {
             _logger.LogError(ex, "[STAGE] Edit.Error: [INTERNAL_ERROR]");
             return new EditResult { Error = ex.Message, ErrorCode = "INTERNAL_ERROR" };
+        }
+    }
+
+    private static bool IsResolveCommand(Command command) =>
+        command.GetCommandType() is CommandType.AcceptChanges or CommandType.RejectChanges;
+
+    /// <summary>
+    /// accept_changes and reject_changes work on the pending changes themselves, which other commands never see,
+    /// so they run as a batch of their own.
+    /// </summary>
+    private EditResult ResolveChanges(string source, string? output, string? template, bool dryRun, IReadOnlyList<Command> commands)
+    {
+        if (template != null || !commands.All(IsResolveCommand))
+            throw new InvalidCommandException(
+                "accept_changes and reject_changes cannot be combined with other commands or a template",
+                "Accept or reject first, then edit in a second call. Nothing was changed.");
+
+        var structure = _reader.Load(source, DocumentAccessMode.Tracked);
+        var destination = Path.GetFullPath(output ?? source);
+        try
+        {
+            FileVersion.RequireUsableDestination(destination);
+            var version = FileVersion.SamePath(destination, structure.FilePath) ? structure.SourceVersion : FileVersion.Capture(destination);
+            var result = new EditResult { TotalCommands = commands.Count };
+            var resolution = new RevisionResolution(structure);
+            for (var i = 0; i < commands.Count; i++)
+            {
+                var type = commands[i].GetCommandType();
+                var accept = type == CommandType.AcceptChanges;
+                var count = resolution.Resolve(accept, accept ? commands[i].AcceptChanges : commands[i].RejectChanges, commands[i].Author);
+                result.Succeeded.Add(new CommandResult
+                {
+                    Index = i, CommandType = type, Success = true, ElementType = "document",
+                    Details = $"{(accept ? "Accepted" : "Rejected")} {count} change{(count == 1 ? "" : "s")}"
+                });
+            }
+            resolution.CleanUp(_executor.NewParagraphIds);
+            _writer.Save(structure, destination, version, validateOnly: dryRun, validationResult: result);
+            result.Saved = !dryRun;
+            if (!dryRun) result.OutputPath = destination;
+            result.DocumentState = string.Join("; ", result.Succeeded.Select(c => c.Details));
+            return result;
+        }
+        finally
+        {
+            // The structure held revision markup, never the clean view a later call expects.
+            _cache.Invalidate(source);
+            _cache.Invalidate(destination);
         }
     }
 

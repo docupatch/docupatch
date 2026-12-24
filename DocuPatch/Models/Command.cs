@@ -288,6 +288,13 @@ public class Command
     public string? DeleteFootnote { get; set; }
     public string? DeleteEndnote { get; set; }
     public string? Author { get; set; }
+    public object? ReplyComment { get; set; }   // Comment ID (3 or "comment-3")
+    public object? ResolveComment { get; set; } // Comment ID
+    public bool? Resolved { get; set; }         // resolve_comment: false reopens the thread
+
+    // Tracked changes: "all", a change ID, a paragraph/row ID, or a list of IDs
+    public object? AcceptChanges { get; set; }
+    public object? RejectChanges { get; set; }
 
     // Section/Page breaks
     public string? AddPageBreak { get; set; }
@@ -583,6 +590,8 @@ public class Command
     public CommandType GetCommandType()
     {
         if (RepairMissingIds.HasValue) return CommandType.RepairMissingIds;
+        if (AcceptChanges != null) return CommandType.AcceptChanges;
+        if (RejectChanges != null) return CommandType.RejectChanges;
         if (ImportMarkdown != null) return CommandType.ImportMarkdown;
         if (Edit != null) return CommandType.Edit;
         if (Delete != null) return CommandType.Delete;
@@ -642,6 +651,8 @@ public class Command
         if (ReplaceImage != null) return CommandType.ReplaceImage;
         if (MoveImage != null) return CommandType.MoveImage;
         if (AddComment != null) return CommandType.AddComment;
+        if (ReplyComment != null) return CommandType.ReplyComment;
+        if (ResolveComment != null) return CommandType.ResolveComment;
         if (AddFootnote != null) return CommandType.AddFootnote;
         if (AddEndnote != null) return CommandType.AddEndnote;
         if (DeleteComment != null) return CommandType.DeleteComment;
@@ -739,6 +750,8 @@ public enum CommandType
 {
     Unknown,
     RepairMissingIds,
+    AcceptChanges,
+    RejectChanges,
     ImportMarkdown,
     Edit,
     Add,
@@ -792,6 +805,8 @@ public enum CommandType
     DeleteComment,
     DeleteFootnote,
     DeleteEndnote,
+    ReplyComment,
+    ResolveComment,
     AddPageBreak,
     AddSectionBreak,
     EditSection,

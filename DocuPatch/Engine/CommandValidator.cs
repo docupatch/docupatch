@@ -39,6 +39,7 @@ public class CommandValidator
         "set_header", "set_footer", "remove_header", "remove_footer",
         "add_image", "delete_image", "replace_image", "move_image",
         "add_comment", "add_footnote", "add_endnote", "delete_comment", "delete_footnote", "delete_endnote",
+        "reply_comment", "resolve_comment", "accept_changes", "reject_changes",
         "add_page_break", "add_section_break", "section_break", "edit_section",
         "add_bookmark", "delete_bookmark", "add_hyperlink", "edit_hyperlink", "delete_hyperlink",
         "add_math", "add_field", "add_toc", "add_seq", "update_fields", "add_placeholder", "add_checkbox",
@@ -262,6 +263,10 @@ public class CommandValidator
 
             // AnnotationCommands
             ["add_comment"] = ["text", "author"],
+            ["reply_comment"] = ["text", "author"],
+            ["resolve_comment"] = ["resolved"],
+            ["accept_changes"] = ["author"], // RevisionResolution
+            ["reject_changes"] = ["author"],
             ["add_footnote"] = ["text", "at", "position"],
             ["add_endnote"] = ["text", "at", "position"],
             ["delete_comment"] = ["annotation_id"],

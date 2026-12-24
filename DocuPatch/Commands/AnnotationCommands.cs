@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using DocuPatch.Engine;
+using DocuPatch.Engine.Revisions;
 using DocuPatch.Exceptions;
 using DocuPatch.Models;
 using DocuPatch.Parsing;
@@ -40,6 +41,12 @@ public class AnnotationCommands : ICommandHandler
                 break;
             case CommandType.DeleteComment:
                 DeleteComment(command, context, result);
+                break;
+            case CommandType.ReplyComment:
+                ReplyComment(command, context, result);
+                break;
+            case CommandType.ResolveComment:
+                ResolveComment(command, context, result);
                 break;
             case CommandType.AddFootnote:
                 AddFootnote(command, context, result);
@@ -130,6 +137,7 @@ public class AnnotationCommands : ICommandHandler
         // Like Word, deleting a comment deletes its whole thread: replies would otherwise turn into
         // top-level comments. Markers, references, and commentsExtended/Ids/Extensible entries go too.
         var deleted = AnnotationCleanup.DeleteCommentThread(context, commentId);
+        context.Session.RemovedCommentIds.UnionWith(deleted);
         var replies = deleted.Count - 1;
 
         result.DeletedId = $"comment-{commentId}";
@@ -137,6 +145,80 @@ public class AnnotationCommands : ICommandHandler
             ? $"Deleted comment {commentId} from {paraId} with its {replies} repl{(replies == 1 ? "y" : "ies")}"
             : $"Deleted comment {commentId} from {paraId}";
         _logger.LogInformation("Deleted comment {CommentId} ({Replies} replies) from {ParaId}", commentId, replies, paraId);
+    }
+
+    /// <summary>Adds a reply to a comment's thread, anchored to the same text as the thread, as Word does.</summary>
+    private void ReplyComment(Command command, CommandContext context, CommandResult result)
+    {
+        var target = FindComment(command.ReplyComment, "reply_comment", context);
+        var start = CommentThreads.Start(context.Structure, target);
+        var text = CommandHelpers.GetTextAsString(command.Text);
+        var author = command.Author ?? "DocuPatch";
+        RunBuilder.ValidateText(author, "Comment author");
+        var startId = start.Attribute(Namespaces.W + "id")!.Value;
+        if (CommentThreads.Key(start) == null)
+            throw new InvalidCommandException($"Comment {startId} has no text paragraph, so a reply cannot be linked to it");
+
+        var last = CommentThreads.Thread(context.Structure, start)[^1];
+        var id = context.IdRegistry.GenerateCommentId();
+        var reply = CreateCommentElement(id, author, DateTime.UtcNow, text, context);
+        last.AddAfterSelf(reply);
+        RegisterAnnotation(reply, "comments", context);
+
+        var startKey = CommentThreads.EnsureEntry(context.Structure, context.Writer, start).Attribute(Namespaces.W15 + "paraId")!.Value;
+        CommentThreads.EnsureEntry(context.Structure, context.Writer, reply).SetAttributeValue(Namespaces.W15 + "paraIdParent", startKey);
+
+        foreach (var (part, content) in context.Structure.ContentParts())
+        {
+            var lastId = last.Attribute(Namespaces.W + "id")!.Value;
+            foreach (var name in new[] { "commentRangeStart", "commentRangeEnd", "commentReference" })
+            {
+                List<XElement> Markers(string of) => content.Descendants(Namespaces.W + name).Where(e => e.Attribute(Namespaces.W + "id")?.Value == of).ToList();
+                var markers = Markers(lastId);
+                if (markers.Count == 0) markers = Markers(startId);
+                foreach (var marker in markers)
+                {
+                    context.ReleaseFromSafetyCheck(marker);
+                    var own = new XElement(marker.Name, new XAttribute(Namespaces.W + "id", id));
+                    if (name != "commentReference") marker.AddAfterSelf(own);
+                    else
+                        marker.Parent!.AddAfterSelf(new XElement(Namespaces.W + "r",
+                            marker.Parent.Element(Namespaces.W + "rPr") is { } format ? new XElement(format) : null, own));
+                    context.Writer.MarkDirty(context.Structure, part);
+                }
+            }
+        }
+
+        context.Writer.MarkDirty(context.Structure, "comments");
+        result.CreatedId = $"comment-{id}";
+        result.DoesNotAffectPrev = true;
+        result.Details = $"Replied to comment {startId} as {author}";
+    }
+
+    /// <summary>Marks a comment thread resolved, or open again with resolved: false.</summary>
+    private void ResolveComment(Command command, CommandContext context, CommandResult result)
+    {
+        var start = CommentThreads.Start(context.Structure, FindComment(command.ResolveComment, "resolve_comment", context));
+        var id = start.Attribute(Namespaces.W + "id")!.Value;
+        var resolved = command.Resolved ?? true;
+        if (CommentThreads.Key(start) == null)
+            throw new InvalidCommandException($"Comment {id} has no text paragraph, so Word cannot store whether it is resolved");
+        CommentThreads.EnsureEntry(context.Structure, context.Writer, start);
+        // Word stores the state on every comment of the thread.
+        foreach (var comment in CommentThreads.Thread(context.Structure, start))
+            CommentThreads.Entry(context.Structure, comment)?.SetAttributeValue(Namespaces.W15 + "done", resolved ? "1" : "0");
+        context.Writer.MarkDirty(context.Structure, "commentsExtended");
+        result.ModifiedId = $"comment-{id}";
+        result.Details = resolved ? $"Resolved comment {id}" : $"Reopened comment {id}";
+    }
+
+    private static XElement FindComment(object? value, string operation, CommandContext context)
+    {
+        var text = value?.ToString() ?? "";
+        var id = text.StartsWith("comment-", StringComparison.OrdinalIgnoreCase) ? text["comment-".Length..] : text;
+        return CommentThreads.Find(context.Structure, id) ?? throw new InvalidCommandException(
+            $"No comment has ID '{text}'",
+            $"Give {operation} the annotation ID shown by explore (view=\"targets\" or \"full\"), e.g. {{\"{operation}\": 3}}.");
     }
 
     /// <summary>

@@ -122,6 +122,9 @@ public class EditResult
     private static string ValidationStatus(bool? valid) => valid switch
         { true => "passed", false => "failed", null => "not run" };
     public string? DocumentState { get; set; }
+
+    /// <summary>Tracked changes recorded by this edit; null when the edit was not tracked.</summary>
+    public int? TrackedChanges { get; set; }
     public string? Error { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorSuggestion { get; set; }
@@ -169,6 +172,10 @@ public class EditResult
             if (OutputPath != null)
             {
                 sb.AppendLine($"  → {OutputPath}");
+            }
+            if (TrackedChanges is { } tracked)
+            {
+                sb.AppendLine($"  {tracked} tracked change{(tracked == 1 ? "" : "s")} {(Saved ? "recorded" : "would be recorded")}");
             }
         }
         else

@@ -144,7 +144,11 @@ public class DocumentWriter
 
             foreach (var (key, metadata) in structure.CommentMetadata)
                 if (structure.DirtyParts.Contains(key))
+                {
                     SaveXml(archive, structure.GetPartPath(key), metadata);
+                    if (key == "commentsExtended")
+                        EnsureContentType(archive, structure.GetPartPath(key), Namespaces.ContentTypes.CommentsExtended);
+                }
 
             if (structure.Footnotes != null && structure.DirtyParts.Contains("footnotes"))
             {
@@ -1359,6 +1363,22 @@ public class DocumentWriter
         
         _logger.LogDebug("Created new comments part with relationship {RId}", rId);
         return structure.Comments;
+    }
+
+    /// <summary>The part that links comment replies and marks threads resolved, created when missing.</summary>
+    public XDocument EnsureCommentsExtendedPart(DocumentStructure structure)
+    {
+        if (structure.CommentMetadata.TryGetValue("commentsExtended", out var existing)) return existing;
+        var part = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"),
+            new XElement(Namespaces.W15 + "commentsEx", new XAttribute(XNamespace.Xmlns + "w15", Namespaces.W15)));
+        var folder = structure.GetPartPath("document");
+        structure.PartPaths["commentsExtended"] = folder[..(folder.LastIndexOf('/') + 1)] + "commentsExtended.xml";
+        structure.CommentMetadata["commentsExtended"] = part;
+        if (!structure.PendingRelationships.TryGetValue("document", out var pending))
+            structure.PendingRelationships["document"] = pending = [];
+        pending.Add((_idRegistry.GenerateRId("document"), Namespaces.RelationshipTypes.CommentsExtended, "commentsExtended.xml"));
+        structure.DirtyParts.Add("commentsExtended");
+        return part;
     }
 
     /// <summary>
