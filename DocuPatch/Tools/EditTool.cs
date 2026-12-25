@@ -181,7 +181,7 @@ A successful result confirms command execution, protected-element checks, and pa
             _logger.LogDebug("[STAGE] Edit.ParseCommands: parsing JSON to command objects");
             var commandList = ParseCommands(commands);
             if (author != null)
-                foreach (var command in commandList.Where(c => c.AddComment != null)) command.Author ??= author;
+                foreach (var command in commandList.Where(c => c.AddComment != null || c.ReplyComment != null)) command.Author ??= author;
             _logger.LogDebug("[STAGE] Edit.ParseCommands: parsed {Count} commands", commandList.Count);
 
             if (commandList.Any(command => command.GetCommandType() == CommandType.RepairMissingIds))

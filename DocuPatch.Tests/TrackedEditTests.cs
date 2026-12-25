@@ -234,5 +234,7 @@ public class TrackedEditTests
         Assert.Contains("0 tracked changes", Tracked(f, new { reply_comment = int.Parse(id), text = "Changed", author = "Claude" }));
         Assert.Equal(count, RevisionResolver.Changes(Document(f)).Count());
         Assert.Contains("reply to", f.Explore());
+        // Without its own author, a reply is signed with the edit's author.
+        Assert.Contains("as Claude", Tracked(f, new { reply_comment = int.Parse(id), text = "Done" }));
     }
 }
