@@ -88,7 +88,7 @@ These require review before approval:
 
 Work with a template's `{{placeholders}}` through the `template` tool (the template is
 never written; missing data writes nothing). See
-[docs/USAGE.md](docs/USAGE.md#template-tool):
+[docs/TEMPLATES.md](docs/TEMPLATES.md):
 ```json
 {"tool":"template","params":{"action":"inspect","source":"template.docx"}}
 {"tool":"template","params":{"action":"inspect","source":"template.docx","data":{"items":[]}}}

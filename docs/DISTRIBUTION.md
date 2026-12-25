@@ -1,6 +1,7 @@
 # DocuPatch
 
-AI-first editing of structured Word documents through MCP or JSON commands.
+Lets Claude, Codex and other AI agents edit Word documents precisely, with tracked
+changes and comments, and leave everything else alone.
 
 This archive contains the application, its .NET runtime, libraries, and blank
 document template. No .NET SDK, separate .NET runtime, Word, Python, or PowerShell

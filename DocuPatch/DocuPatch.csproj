@@ -16,7 +16,7 @@
     <PackageId>DocuPatch</PackageId>
     <Version>0.2.0</Version>
     <Authors>svincent240</Authors>
-    <Description>MCP server for surgical editing of Word documents (.docx) via JSON commands</Description>
+    <Description>Local MCP server that lets AI agents edit Word documents precisely, with tracked changes and comments</Description>
     <PackageProjectUrl>https://github.com/docupatch/docupatch</PackageProjectUrl>
     <RepositoryUrl>https://github.com/docupatch/docupatch</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

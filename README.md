@@ -1,60 +1,120 @@
 # DocuPatch
 
-**An AI-first engine for structured Word editing. No Microsoft Word required.**
+**Precise Word editing for AI agents.**
 
-DocuPatch gives AI agents explicit control over the structure and formatting of
-existing `.docx` documents. Agents explore the document, identify stable targets,
-and submit JSON commands to edit text, styles, numbering, tables, sections, and
-other Word content. The engine validates and saves those commands as one atomic batch.
+DocuPatch is a local MCP server that lets Claude, Codex and other AI agents work on your
+existing `.docx` files. The agent changes what you asked for, and the rest of the document
+stays as it was: styles, numbering, tables, headers, footnotes and cross-references. It can
+make its edits as tracked changes and answer the comments in the margin.
 
-Developed over years of practical use, DocuPatch is built around the details that
-matter when editing an existing document: finding the right element, understanding
-its formatting, changing it deliberately, and checking for unintended changes.
+It runs on Windows, macOS and Linux and does not need Microsoft Word.
 
-It runs locally as an MCP server or through a direct command-line interface.
-The engine edits the DOCX package itself using .NET XML and ZIP APIs; it requires
-neither a Word installation nor Word automation, Microsoft Graph, or `python-docx`.
+## What you can ask for
 
-## Built for agents working with real documents
+Once it is [connected](#install), you ask in plain words:
 
-| What the agent needs | What DocuPatch provides |
+> Change the payment deadline in contract.docx to 45 days, as tracked changes.
+
+> Answer Jordan's comments, make the edits they ask for, and resolve the ones that are done.
+
+> Reject Jordan's changes in this draft and accept everyone else's.
+
+> Correct North's Q4 figure in the annual report, then fix every total that depends on it.
+
+> Put this Markdown draft into our report template, using the template's own styles.
+
+## What makes it good
+
+### The agent sees the document the way Word does
+
+A `.docx` is a large pile of XML. Read as plain text, it loses its structure. DocuPatch
+shows the agent a short outline first, then whatever detail it asks for. Every paragraph
+and table row has an ID, and each view says where its formatting comes from:
+
+```text
+[1AF3B1DE] Paragraph
+  Style: ListParagraph (based on Normal, left: 0.50in, after: 8pt, 11pt)
+  Indent: 0.3" hang:0.3" ← numbering (numId:1, level:0)
+  Content:
+    "Payment. Invoices are payable within "
+    [bold] "30 calendar days"
+    " of receipt. The invoice must identify the applicable ser..."
+  List: numbered (decimal), level=0 → 1.
+```
+
+So the agent can tell that the deadline is bold, that the "1." is real numbering, and that
+the indent comes from the list and not the style. The outline of this two-page example
+contract is about 1,500 characters; its body XML is over 19,000.
+
+### It edits your document instead of rebuilding it
+
+Edits go into the original file's own structure. Changing "30" to "45" keeps the bold, and
+nothing is converted to another format and back. After each batch of edits, DocuPatch
+checks that the paragraphs and rows it was not asked to touch are unchanged:
+
+```text
+✓ 2/2 commands applied
+  → reviewed.docx
+  2 tracked changes recorded
+
+Protected: 36 elements verified unchanged
+```
+
+### All of it works, or nothing is saved
+
+If one edit in a batch fails, the file is left alone. Ambiguous requests are refused, not
+guessed at, and the error tells the agent what to do next. The agent can also do a dry run,
+which performs every check without saving.
+
+### Tracked changes hold up in a real review
+
+Edits can be recorded under a name you choose, next to changes other people have already
+made, which keep their authors and dates. Before saving, DocuPatch checks both outcomes:
+rejecting its changes must give back the original, and accepting them must give the edited
+text. If either check fails, nothing is saved.
+
+The agent can also list pending changes, accept or reject them one at a time or by author,
+and add, answer, resolve and reopen comments.
+
+### It knows the awkward parts of Word
+
+Lists that restart on their own, indents that ignore the style, tables that break when a
+column goes missing: most trouble in Word files comes from rules Word never shows you.
+DocuPatch follows those rules, points out list and table problems, and explains them to the
+agent through built-in help. The agent looks things up as it needs them, so you don't have
+to teach it.
+
+## What it can edit
+
+| Area | Includes |
 | --- | --- |
-| Understand the document before editing | Outline, targets, styles, lists, tables, links, and detailed content views |
-| Refer to the same element through a sequence of edits | Stable paragraph and row IDs, relative positioning, and bookmark anchors for Markdown imports |
-| Work with Word's structure and formatting | Paragraph styles, multilevel numbering definitions, sections, headers, footers, table grids, and merged cells |
-| Make a local text change | Targeted replacement across text runs, preserving surrounding mixed formatting and checking structural boundaries |
-| Repeat existing content | `copy` duplicates a paragraph, table, or whole block with its formatting, optionally with different text in each copy |
-| Apply a coordinated change | Ordered command batches with all-or-nothing saving and a dry run through the same validation pipeline |
-| Detect unintended changes | Fingerprints of protected elements, package-integrity checks, and source/output conflict detection |
-| Fill an existing template | Markdown import profiles that map content roles to Word styles and placement anchors; or `{{placeholder}}` templates that are inspected, checked and filled from JSON, with no AI model involved |
+| Text | Edit, find and replace, move, copy and delete, keeping mixed formatting |
+| Review | Tracked changes, accept and reject, comments and replies |
+| Styles and lists | Create, change and apply styles; multilevel numbering; list cleanup |
+| Tables | Rows, columns, cells, merges, widths, borders, shading and captions |
+| Layout | Sections, page size and orientation, headers, footers, page breaks, watermarks |
+| References | Footnotes, endnotes, bookmarks, links, fields, tables of contents |
+| Other content | Images, equations, checkboxes, document properties |
+| New documents | From a blank page, from one of your templates, or from Markdown |
 
-The MCP interface has four tools: **`explore`**, **`help`**, **`edit`**, and **`template`**
-(inspect, validate, fill and export `{{placeholder}}` templates; see the
-[template tool](docs/USAGE.md#template-tool)).
-The agent can discover document structure and command syntax as needed, then send
-several edits together. The direct interface calls the same tools.
+For documents you produce repeatedly, there is also a [template tool](docs/TEMPLATES.md)
+that fills `{{placeholders}}` from data.
 
 ## See complete edits
 
-Two fictional examples demonstrate different editing demands:
-
-| Example | Requested changes | Structure and formatting retained |
+| Example | What changes | What has to survive |
 | --- | --- | --- |
-| [Contract amendment](examples/contract-amendment/README.md) | Change payment and delivery deadlines; revise a fee and its total | Numbered clauses, emphasized terms, definitions, a bookmark and REF field, pricing-table formatting, headers and footer |
-| [Heavily formatted annual report](examples/annual-report/README.md) | Correct a quarterly result and its annual summaries; highlight the revised annual value | Custom styles, multilevel lists, merged and shaded tables, three portrait/landscape sections, section-specific headers, a footnote, bookmark, and page fields |
+| [Contract amendment](examples/contract-amendment/README.md) | Two deadlines, a fee and its total | Numbered clauses, bold terms, a cross-reference, the pricing table |
+| [Annual report](examples/annual-report/README.md) | A quarterly result and every figure based on it | Custom styles, multilevel lists, merged tables, portrait and landscape sections, a footnote |
 
-Each example includes before and after Word files, the exact JSON batch, and a
-runnable walkthrough. Regression tests check the requested changes and compare all
-other document structure and formatting. All content, organizations, and figures
-are fictional. See the [example guide](examples/README.md).
+Each has before and after Word files, and tests confirm that nothing else changed. The
+documents are fictional.
 
 ## Install
 
-Self-contained release archives bundle the .NET 10 runtime, libraries, and document
-template. Users do not need to install .NET, Word, Python, or PowerShell to run them.
-
-Choose the archive for your operating system and processor from
-[GitHub Releases](https://github.com/docupatch/docupatch/releases):
+Download the archive for your system from
+[GitHub Releases](https://github.com/docupatch/docupatch/releases). Everything it needs is
+included.
 
 | Platform | Archive targets |
 | --- | --- |
@@ -62,10 +122,9 @@ Choose the archive for your operating system and processor from
 | Linux with glibc | `linux-x64`, `linux-arm64` (`.tar.gz`) |
 | macOS | `osx-x64` for Intel, `osx-arm64` for Apple Silicon (`.tar.gz`) |
 
-Extract the entire archive and keep its files together. Launch `DocuPatch.exe` on
-Windows or `DocuPatch` on macOS/Linux. Native OS prerequisites still apply. See
-[distribution instructions](docs/DISTRIBUTION.md) for setup and update behavior,
-and [release documentation](docs/RELEASING.md) for builds, checksums, and CI.
+Extract the whole archive and keep its files together. To update later, extract the new
+version and change the path in your client's settings. See the
+[distribution notes](docs/DISTRIBUTION.md) for system requirements.
 
 ### 1. Allow the download to run
 
@@ -135,106 +194,53 @@ The agent looks up command syntax itself with the `help` tool. DocuPatch saves t
 original file unless you ask for a separate output file, so keep a copy of anything
 important.
 
-## Build from source and run the examples
+## Good to know
 
-The current checkout requires the **.NET 10 SDK**, version 10.0.403 or later. Build from source:
+- **It saves over the original** unless you ask for a separate file. An edit that fails
+  leaves the original as it was.
+- **It does not draw pages.** DocuPatch checks structure, not appearance, so look at
+  important documents in Word before you send them. New text can still move page breaks.
+- **Some edits can't be tracked**, such as adding table columns, merging cells or changing
+  a style. DocuPatch refuses these when tracking is on instead of making them silently.
+  See [the full list](docs/USAGE.md#tracked-changes-and-comments).
+- **Tracked changes have been checked in Word for the web and LibreOffice**, but not yet in
+  desktop Word. Please report anything that opens badly.
+- **Changing a shared style or list** affects everything that uses it, as it does in Word.
+- **Your documents stay on your computer** as far as DocuPatch is concerned. Your AI client
+  still sends what the agent reads to its model provider. DocuPatch only goes online if an
+  edit inserts an image from a web address.
+- **It can open any file you can.** Add `--read-only` to turn off all editing.
+
+## Documentation
+
+- [Usage reference](docs/USAGE.md): editing, tracked changes, comments, Markdown import,
+  saving and recovery
+- [Template tool](docs/TEMPLATES.md)
+- [Examples](examples/README.md)
+- [Command line use without an AI client](DEV_TESTING.md)
+- [Detailed specification](spec.md)
+
+## Build from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version
+10.0.403 or later.
 
 ```sh
 git clone https://github.com/docupatch/docupatch.git
 cd docupatch
 dotnet build DocuPatch.sln
-```
-
-Run the included example from the repository root.
-
-PowerShell:
-
-```powershell
-./examples/run-demo.ps1 -Example contract-amendment
-./examples/run-demo.ps1 -Example annual-report
-```
-
-The script explores the source, validates a dry run, then writes a separate result
-under `test_output/<example>/`. It checks that the source is unchanged and
-that the dry run writes no file. It needs only PowerShell and the .NET SDK.
-For Bash or individual JSON requests, see the [example guide](examples/README.md).
-
-### Connect a source build
-
-Build once, then configure your client's stdio MCP connection to launch the built
-DLL. Use an absolute path; do not add `--direct` to an MCP connection.
-
-```json
-{
-  "mcpServers": {
-    "docupatch": {
-      "command": "dotnet",
-      "args": ["/absolute/path/to/docupatch/DocuPatch/bin/Debug/net10.0/DocuPatch.dll"]
-    }
-  }
-}
-```
-
-This is the common JSON configuration shape; the enclosing configuration depends
-on your client. On Windows, use a path such as
-`C:/src/docupatch/DocuPatch/bin/Debug/net10.0/DocuPatch.dll`.
-For enforced read-only operation, append `--read-only` to `args`.
-
-### Call the same tools directly
-
-```sh
-echo '{"tool":"help"}' | dotnet run --project DocuPatch --no-build -- --direct
-```
-
-Direct mode reads one JSON request per input line. Tool results go to stdout and
-logs go to stderr. `--help` lists the options. Add `--json-output` for structured edit results, or `--read-only`
-to disable edits. See [direct-mode usage](DEV_TESTING.md).
-
-## Validation and compatibility
-
-- **Atomic batches:** if a command or validation check fails, none of the batch's
-  edits are published. Dry runs execute and validate the candidate package without
-  publishing it.
-- **Targeted preservation:** checks cover protected elements and package integrity.
-  Whole-paragraph replacement retains common run formatting; targeted replacement
-  preserves surrounding mixed formatting. Ambiguous operations are rejected.
-- **Layout guard:** `preserveLayout` rejects explicit layout and formatting changes.
-  Replacement text can still reflow and change pagination.
-- **Track Changes:** pass `trackChanges: true` to record edits as Word tracked
-  changes, beside any that are already there. Documents with pending changes, or with
-  tracking on, can be edited only this way. Edits Word cannot track, such as changes to
-  styles or table columns, are refused. See [USAGE](docs/USAGE.md#tracked-changes-and-comments).
-- **Document IDs:** missing or duplicate paragraph/row IDs can require explicit
-  `repair_missing_ids`, followed by another exploration.
-- **Size limits:** packages with an XML part over 128 MB uncompressed, or elements
-  nested over 1,000 deep, are refused.
-- **Rendering:** successful validation does not establish identical visual layout
-  or full OOXML schema conformance. DocuPatch is not a Word rendering engine.
-- **Local access:** the server runs with its process's filesystem permissions.
-  Remote image commands can fetch URLs; editing a local document does not require
-  uploading it to a document service. Your AI client's handling of tool results is
-  separate from DocuPatch.
-
-For save recovery behavior, Markdown support, and detailed editing examples, see
-the [usage reference](docs/USAGE.md). Use `help(command="...")` for command-specific
-options and restrictions.
-
-## Development
-
-```sh
 dotnet test DocuPatch.sln
-dotnet pack DocuPatch/DocuPatch.csproj
 ```
 
-- [Usage reference and development launcher](docs/USAGE.md)
-- [Direct-mode testing](DEV_TESTING.md)
-- [Detailed specification](spec.md)
+To use your build, set the client's command to `dotnet` with the full path to
+`DocuPatch/bin/Debug/net10.0/DocuPatch.dll` as its argument. The
+[example guide](examples/README.md) shows how to run the examples.
 
-## Contributing and community
+## Contributing
 
-See the [contribution guide](CONTRIBUTING.md) for development setup, tests, and
-safe synthetic document reproductions. Use the repository's bug and feature
-templates for issues, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-Report vulnerabilities privately using the [security policy](SECURITY.md).
+DocuPatch comes out of years of practical use on real documents, and awkward ones are the
+best bug reports. The [contribution guide](CONTRIBUTING.md) explains how to share a
+problem file safely. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report
+security problems privately through the [security policy](SECURITY.md).
 
 Licensed under the [MIT License](LICENSE).

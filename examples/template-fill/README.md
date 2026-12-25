@@ -98,4 +98,4 @@ python test_output/template-fill/statement-kit/generate.py --docupatch DocuPatch
 ```
 
 `generate.ps1` (PowerShell 7, `pwsh`) does the same. See the
-[template tool](../../docs/USAGE.md#template-tool) for details and limits.
+[template tool](../../docs/TEMPLATES.md) for details and limits.
